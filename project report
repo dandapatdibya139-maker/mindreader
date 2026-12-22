@@ -1,0 +1,120 @@
+# College Mini-Project Report: Mind Reader Using C
+
+## 1. Title
+**Mind Reader: Computer Guesses a User's Number Using Binary Search**
+
+## 2. Aim
+To develop a menu-driven C application that guesses a number secretly chosen by the user from 1 to 100, in no more than seven correct-feedback attempts, while demonstrating functions, pointers, arrays, structures, unions, and file handling.
+
+## 3. Problem statement
+The player thinks of an integer between 1 and 100 and replies to each computer guess with `higher`, `lower`, or `correct`. The computer narrows the possible range by half after each non-final reply, then stores the game history in a text file.
+
+## 4. Technology and requirements
+- **Language:** C11
+- **Compiler:** GCC
+- **Environment:** Linux / WSL for `.so` shared library, or Windows MinGW with direct source compilation
+- **Files:** `mind.h`, `mind.c`, `main.c`, `libmind.so`, `mind`, `Makefile`, `test_mind.c` and generated `log.txt`
+
+## 5. Method: binary search
+A binary search needs an ordered interval and divides that interval approximately in half each turn:
+
+`mid = low + (high - low) / 2`
+
+Initially, `low = 1` and `high = 100`. If the user says **higher**, eliminate all numbers less than or equal to `mid` by setting `low = mid + 1`. If the user says **lower**, set `high = mid - 1`. A **correct** reply ends the game.
+
+The maximum number of guesses is `ceil(log2(100 + 1)) = 7`. This is because `2^7 = 128`, large enough for a decision tree of guesses to identify 100 integers. This bound assumes **consistent, truthful feedback**.
+
+## 6. Flowchart
+
+```mermaid
+flowchart TD
+    A[Start] --> B[Set low=1, high=100]
+    B --> C[guess = low + (high-low)/2]
+    C --> D[Ask user: higher, lower or correct]
+    D --> E{Feedback?}
+    E -->|Correct| F[Save final result to history]
+    E -->|Higher| G[low = guess + 1]
+    E -->|Lower| H[high = guess - 1]
+    G --> I[Record guess in history array]
+    H --> I
+    I --> C
+    F --> J[Append game to log.txt]
+    J --> K[End / menu]
+```
+
+Input validation rejects impossible feedback before recording it. The user may also quit; a partially completed game can be logged as aborted.
+
+## 7. Programming concepts
+
+| Topic | Implementation | Why used |
+| --- | --- | --- |
+| Array | `GameEvent history[8]` | Stores up to seven guesses and the final summary |
+| Pointer | `MindGame *game`, `GameEvent *event` | Changes game state in functions without copying the struct |
+| Function | `mind_next_guess`, `mind_submit_feedback` | Separates the algorithm from the UI |
+| Structure | `MindGame`, `GuessRecord`, `GameResult` | Groups related variables into meaningful records |
+| Union | `EventData` (`guess` or `result`) | Stores different event payloads in shared memory |
+| Enum | `Feedback`, `EventType`, `MindStatus` | Documents the allowed types of values |
+| File handling | `fopen("log.txt", "a")`, `fprintf`, `fclose` | Saves multiple games across runs |
+| Header file | `mind.h` | Shares declarations across compilation units |
+| Shared library | `libmind.so` | Reuses the algorithm in `main.c` and `test_mind.c` |
+
+### Why both `struct` and `union`?
+- A **struct** allocates separate space for all its members. A `GuessRecord` needs bounds, a number and a reply **at the same time**.
+- A **union** gives its members overlapping storage. An event is **either** a guess event **or** a result event, not both simultaneously.
+- `GameEvent.type` determines which member of `GameEvent.data` is valid. Never read the inactive union member.
+
+### How pointers are used
+`mind_init(&game)` passes the address of the local game struct in `main()`. The called function accepts `MindGame *game` and edits `game->low`, `game->high`, and history in place. `&game` means â€œaddress of gameâ€; `->` accesses a field through a structure pointer.
+
+## 8. Example demonstration
+Secret number: **73**.
+
+| Guess # | Remaining interval | Computer guess | User feedback |
+| ---: | :---: | ---: | :--- |
+| 1 | 1â€“100 | 50 | Higher |
+| 2 | 51â€“100 | 75 | Lower |
+| 3 | 51â€“74 | 62 | Higher |
+| 4 | 63â€“74 | 68 | Higher |
+| 5 | 69â€“74 | 71 | Higher |
+| 6 | 72â€“74 | 73 | Correct |
+
+Output: â€œYour number is 73. Solved in 6 guesses.â€ The result and every guess are appended to `log.txt`.
+
+## 9. Testing
+`make test` automatically simulates each secret from **1 through 100**. For each secret, it verifies that the computer eventually guesses the correct number in no more than seven turns. It also checks that logically impossible feedback does not use a turn.
+
+## 10. Complexity
+- **Time:** `O(log n)` guesses for a range of `n` consecutive integers.
+- **Storage:** `O(log n)` events if history capacity scales with the number range. Here, the bounded history array has 8 events; thus storage is constant for the fixed assignment range 1â€“100.
+
+## 11. Possible improvements
+Add a scoring system, difficulty modes (1â€“1,000), statistics across games, color output, or an option to export logs to CSV. Difficulty modes would require increasing the number of allowed guess events accordingly.
+
+## 12. Viva questions with answers
+
+**Q1. Which algorithm powers the game?** Binary search on the numeric range.
+
+**Q2. Why at most seven guesses?** Since `2^7 = 128`, seven binary decisions suffice to separate 100 possible values, assuming consistent replies.
+
+**Q3. Why use a function?** For reuse, modularity and readability. The same search engine is used by the game and automated tests.
+
+**Q4. What is a pointer?** A variable containing a memory address; here it allows functions to modify the original game structure.
+
+**Q5. What is a structure?** A user-defined composite type that groups multiple related fields under one name.
+
+**Q6. Struct versus union?** Struct members each occupy their own storage; union members share storage, so only the currently active data should be read.
+
+**Q7. Why an array?** To save records of successive guesses in order.
+
+**Q8. Why use `fopen` with `"a"`?** Append mode adds new games without deleting previous records.
+
+**Q9. What does a header file do?** Provides declarations shared between `main.c`, `mind.c` and `test_mind.c`.
+
+**Q10. What is `libmind.so`?** A Linux shared library compiled from `mind.c`; the executable dynamically links to it.
+
+**Q11. What do `&` and `->` mean here?** `&game` gets a struct's address; `game->low` accesses a field using a pointer to the struct.
+
+**Q12. Why validate feedback?** To avoid counting a reply that is incompatible with the current remaining range.
+
+## 13. Conclusion
+The project demonstrates how binary search can efficiently guess an unknown number while applying important C programming constructs in a modular and testable real-world-style application.
